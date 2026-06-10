@@ -1,0 +1,811 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Skyline PM — Performance Dashboard · May 2026</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Instrument+Sans:wght@400;500;600;700&display=swap');
+
+    :root {
+      --navy:    #0B1F3A;
+      --navy-2:  #122848;
+      --navy-3:  #1A3560;
+      --navy-4:  #243F72;
+      --gold:    #C9A84C;
+      --gold-dim:#A8882E;
+      --gold-bg: rgba(201,168,76,0.08);
+      --white:   #F8F9FC;
+      --smoke:   #EEF0F6;
+      --border:  #DDE1EC;
+      --mid:     #6B7280;
+      --dark:    #1F2937;
+      --green:   #16A34A;
+      --green-bg:rgba(22,163,74,0.08);
+      --red:     #DC2626;
+      --red-bg:  rgba(220,38,38,0.08);
+      --amber:   #D97706;
+      --amber-bg:rgba(217,119,6,0.08);
+      --mono:    'DM Mono', 'Courier New', monospace;
+      --body:    'Instrument Sans', system-ui, -apple-system, sans-serif;
+    }
+
+    *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+    html{scroll-behavior:smooth;}
+    body{background:var(--navy);color:var(--dark);font-family:var(--body);-webkit-font-smoothing:antialiased;min-height:100vh;}
+    a{color:inherit;text-decoration:none;}
+
+    /* ── TOPBAR ── */
+    .topbar{
+      background:var(--navy);
+      border-bottom:1px solid rgba(201,168,76,0.15);
+      padding:0 32px;
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      height:56px;
+      position:sticky;
+      top:0;
+      z-index:100;
+    }
+    .topbar-logo{
+      font-family:var(--mono);
+      font-weight:500;
+      font-size:1rem;
+      letter-spacing:0.04em;
+      color:var(--white);
+    }
+    .topbar-logo span{color:var(--gold);}
+    .topbar-center{
+      font-family:var(--body);
+      font-size:0.75rem;
+      font-weight:500;
+      letter-spacing:0.08em;
+      text-transform:uppercase;
+      color:rgba(248,249,252,0.35);
+    }
+    .topbar-period{display:flex;align-items:center;gap:10px;}
+    .topbar-period-label{font-family:var(--mono);font-size:0.72rem;color:rgba(248,249,252,0.4);}
+    .period-badge{
+      background:var(--gold);
+      color:var(--navy);
+      font-family:var(--mono);
+      font-size:0.7rem;
+      font-weight:500;
+      letter-spacing:0.06em;
+      padding:4px 10px;
+    }
+    .live-dot{
+      width:7px;height:7px;border-radius:50%;
+      background:var(--green);
+      box-shadow:0 0 0 2px rgba(22,163,74,0.25);
+      display:inline-block;
+      margin-right:6px;
+      animation:pulse 2s infinite;
+    }
+    @keyframes pulse{0%,100%{opacity:1;}50%{opacity:0.4;}}
+
+    /* ── LAYOUT ── */
+    .dashboard{background:var(--smoke);min-height:calc(100vh - 56px);padding:28px 32px;}
+    .dash-header{margin-bottom:24px;display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:12px;}
+    .dash-header-left h1{
+      font-family:var(--body);
+      font-weight:700;
+      font-size:1.3rem;
+      color:var(--dark);
+      letter-spacing:-0.01em;
+    }
+    .dash-header-left p{font-size:0.78rem;color:var(--mid);margin-top:3px;font-family:var(--mono);}
+    .dash-header-right{
+      font-family:var(--mono);
+      font-size:0.7rem;
+      color:var(--mid);
+      text-align:right;
+      line-height:1.6;
+    }
+
+    /* ── KPI ROW ── */
+    .kpi-row{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:16px;}
+    .kpi-card{background:var(--white);border:1px solid var(--border);padding:18px 18px 16px;}
+    .kpi-label{
+      font-family:var(--body);
+      font-size:0.65rem;
+      font-weight:600;
+      letter-spacing:0.14em;
+      text-transform:uppercase;
+      color:var(--mid);
+      margin-bottom:8px;
+    }
+    .kpi-value{
+      font-family:var(--mono);
+      font-weight:500;
+      font-size:2rem;
+      line-height:1;
+      color:var(--dark);
+      letter-spacing:-0.02em;
+    }
+    .kpi-value.gold{color:var(--gold-dim);}
+    .kpi-value.green{color:var(--green);}
+    .kpi-delta{
+      font-family:var(--mono);
+      font-size:0.7rem;
+      margin-top:6px;
+      display:flex;
+      align-items:center;
+      gap:4px;
+    }
+    .kpi-delta.up{color:var(--green);}
+    .kpi-delta.down{color:var(--red);}
+    .kpi-delta.neutral{color:var(--mid);}
+    .kpi-sub{font-family:var(--mono);font-size:0.65rem;color:var(--mid);margin-top:3px;}
+
+    /* ── GRID ── */
+    .grid-2{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px;}
+    .grid-3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-bottom:12px;}
+    .grid-31{display:grid;grid-template-columns:3fr 1fr;gap:12px;margin-bottom:12px;}
+
+    /* ── PANELS ── */
+    .panel{background:var(--white);border:1px solid var(--border);padding:20px;}
+    .panel-dark{background:var(--navy);border:1px solid var(--navy-3);}
+    .panel-header{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:16px;}
+    .panel-title{
+      font-family:var(--body);
+      font-weight:600;
+      font-size:0.82rem;
+      color:var(--dark);
+      letter-spacing:-0.01em;
+    }
+    .panel-dark .panel-title{color:var(--white);}
+    .panel-sub{
+      font-family:var(--mono);
+      font-size:0.68rem;
+      color:var(--mid);
+      margin-top:2px;
+    }
+    .panel-dark .panel-sub{color:rgba(248,249,252,0.3);}
+    .panel-badge{
+      font-family:var(--mono);
+      font-size:0.65rem;
+      letter-spacing:0.06em;
+      padding:3px 8px;
+    }
+    .badge-green{background:var(--green-bg);color:var(--green);}
+    .badge-gold{background:var(--gold-bg);color:var(--gold-dim);}
+    .badge-amber{background:var(--amber-bg);color:var(--amber);}
+    .badge-red{background:var(--red-bg);color:var(--red);}
+
+    /* ── CHARTS ── */
+    .chart-wrap canvas{max-height:210px;}
+    .chart-wrap-lg canvas{max-height:260px;}
+
+    /* ── OCCUPANCY DONUT ── */
+    .donut-wrap{position:relative;height:180px;}
+    .donut-center{
+      position:absolute;top:50%;left:50%;
+      transform:translate(-50%,-50%);
+      text-align:center;pointer-events:none;
+    }
+    .donut-n{font-family:var(--mono);font-weight:500;font-size:2rem;color:var(--dark);line-height:1;}
+    .donut-l{font-family:var(--body);font-size:0.6rem;font-weight:600;letter-spacing:0.12em;text-transform:uppercase;color:var(--mid);margin-top:2px;}
+
+    /* ── MAINTENANCE TABLE ── */
+    .maint-table{width:100%;border-collapse:collapse;}
+    .maint-table th{
+      font-family:var(--body);font-size:0.62rem;font-weight:600;
+      letter-spacing:0.12em;text-transform:uppercase;
+      color:var(--mid);padding:0 0 10px;text-align:left;
+      border-bottom:1px solid var(--border);
+    }
+    .maint-table td{
+      font-family:var(--body);font-size:0.8rem;
+      padding:9px 0;border-bottom:1px solid var(--smoke);
+      color:var(--dark);vertical-align:middle;
+    }
+    .maint-table td.mono{font-family:var(--mono);font-size:0.75rem;}
+    .maint-table tr:last-child td{border-bottom:none;}
+    .urgency-dot{width:7px;height:7px;border-radius:50%;display:inline-block;margin-right:5px;}
+    .urgency-emergency{background:var(--red);}
+    .urgency-routine{background:var(--amber);}
+    .urgency-cosmetic{background:var(--green);}
+
+    /* ── ENQUIRY FUNNEL ── */
+    .funnel{display:flex;flex-direction:column;gap:7px;margin-top:4px;}
+    .funnel-row{display:flex;align-items:center;gap:10px;}
+    .funnel-label{font-family:var(--body);font-size:0.75rem;color:var(--mid);width:126px;flex-shrink:0;}
+    .funnel-bar-wrap{flex:1;background:var(--smoke);height:26px;overflow:hidden;}
+    .funnel-bar{height:100%;background:var(--navy-3);display:flex;align-items:center;padding:0 8px;}
+    .funnel-bar.gold{background:var(--gold);}
+    .funnel-num{font-family:var(--mono);font-size:0.78rem;color:var(--white);white-space:nowrap;}
+    .funnel-bar.gold .funnel-num{color:var(--navy);}
+    .funnel-pct{font-family:var(--mono);font-size:0.68rem;color:var(--mid);width:34px;text-align:right;flex-shrink:0;}
+
+    /* ── VOID TRACKER ── */
+    .void-list{display:flex;flex-direction:column;gap:0;}
+    .void-item{display:flex;align-items:center;gap:12px;padding:9px 0;border-bottom:1px solid var(--smoke);}
+    .void-item:last-child{border-bottom:none;}
+    .void-addr{font-family:var(--body);font-size:0.78rem;color:var(--dark);flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+    .void-bar-wrap{width:100px;height:6px;background:var(--smoke);flex-shrink:0;}
+    .void-bar{height:100%;background:var(--navy-3);}
+    .void-bar.over{background:var(--amber);}
+    .void-bar.warn{background:var(--red);}
+    .void-days{font-family:var(--mono);font-size:0.8rem;color:var(--dark);width:32px;text-align:right;flex-shrink:0;}
+
+    /* ── REVENUE ── */
+    .rev-rows{display:flex;flex-direction:column;gap:0;}
+    .rev-row{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--smoke);}
+    .rev-row:last-child{border-bottom:none;padding-top:12px;}
+    .rev-label{font-family:var(--body);font-size:0.8rem;color:var(--mid);}
+    .rev-value{font-family:var(--mono);font-size:0.95rem;color:var(--dark);}
+    .rev-value.gold{color:var(--gold-dim);}
+    .rev-value.green{color:var(--green);}
+
+    /* ── SATISFACTION ── */
+    .sat-score{text-align:center;padding:16px 0 20px;}
+    .sat-n{font-family:var(--mono);font-weight:500;font-size:3.5rem;color:var(--navy);line-height:1;letter-spacing:-0.02em;}
+    .sat-max{font-family:var(--mono);font-size:1.1rem;color:var(--mid);}
+    .sat-stars{font-size:1.4rem;letter-spacing:2px;margin:6px 0;}
+    .sat-label{font-family:var(--body);font-size:0.68rem;font-weight:500;letter-spacing:0.1em;text-transform:uppercase;color:var(--mid);}
+    .sat-breakdown{display:flex;flex-direction:column;gap:5px;margin-top:16px;}
+    .sat-row{display:flex;align-items:center;gap:8px;}
+    .sat-star-label{font-family:var(--mono);font-size:0.7rem;color:var(--mid);width:36px;flex-shrink:0;}
+    .sat-bar-wrap{flex:1;background:var(--smoke);height:7px;}
+    .sat-bar{height:100%;background:var(--gold);}
+    .sat-count{font-family:var(--mono);font-size:0.68rem;color:var(--mid);width:20px;text-align:right;flex-shrink:0;}
+
+    /* ── PIPELINE ── */
+    .pipeline-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--border);margin-top:6px;}
+    .pipeline-col{background:var(--white);padding:14px 12px;}
+    .pipeline-col-header{
+      font-family:var(--body);font-size:0.62rem;font-weight:600;
+      letter-spacing:0.1em;text-transform:uppercase;
+      color:var(--mid);margin-bottom:10px;
+      display:flex;justify-content:space-between;align-items:center;
+    }
+    .pipeline-col-count{font-family:var(--mono);font-size:1rem;color:var(--dark);}
+    .pipeline-card{background:var(--smoke);padding:9px 10px;margin-bottom:5px;border-left:2px solid transparent;}
+    .pipeline-card.new{border-left-color:var(--navy-3);}
+    .pipeline-card.viewing{border-left-color:var(--gold);}
+    .pipeline-card.referencing{border-left-color:var(--amber);}
+    .pipeline-card.agreed{border-left-color:var(--green);}
+    .pipeline-card-addr{font-family:var(--body);font-size:0.72rem;font-weight:600;color:var(--dark);}
+    .pipeline-card-meta{font-family:var(--mono);font-size:0.65rem;color:var(--mid);margin-top:2px;}
+    .pipeline-more{font-family:var(--mono);font-size:0.65rem;color:var(--mid);margin-top:4px;}
+
+    /* ── FOOTER ── */
+    .dash-footer{
+      text-align:center;padding:20px 0 6px;
+      font-family:var(--mono);font-size:0.68rem;color:var(--mid);
+    }
+
+    @media(max-width:1100px){
+      .kpi-row{grid-template-columns:repeat(3,1fr);}
+      .grid-3{grid-template-columns:1fr 1fr;}
+      .grid-31{grid-template-columns:1fr;}
+    }
+    @media(max-width:700px){
+      .dashboard{padding:16px;}
+      .kpi-row{grid-template-columns:1fr 1fr;}
+      .grid-2{grid-template-columns:1fr;}
+      .pipeline-grid{grid-template-columns:1fr 1fr;}
+    }
+  </style>
+</head>
+<body>
+
+  <div class="topbar">
+    <div class="topbar-logo">SKYLINE<span>.</span>PM</div>
+    <div class="topbar-center">Performance Dashboard</div>
+    <div class="topbar-period">
+      <span class="topbar-period-label"><span class="live-dot"></span>Live data</span>
+      <div class="period-badge">May 2026</div>
+    </div>
+  </div>
+
+  <div class="dashboard">
+
+    <div class="dash-header">
+      <div class="dash-header-left">
+        <h1>Portfolio Overview — May 2026</h1>
+        <p>140 managed properties · Canary Wharf & East London · Reporting period: 01 May – 31 May 2026</p>
+      </div>
+      <div class="dash-header-right">
+        Generated by Contour Digital<br>
+        Last updated: 31 May 2026 · 23:59
+      </div>
+    </div>
+
+    <!-- KPI ROW -->
+    <div class="kpi-row">
+      <div class="kpi-card">
+        <div class="kpi-label">Occupancy Rate</div>
+        <div class="kpi-value green">97.1%</div>
+        <div class="kpi-delta up">↑ +0.7% vs Apr</div>
+        <div class="kpi-sub">136 of 140 let</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Mgmt Fee Income</div>
+        <div class="kpi-value gold">£23,520</div>
+        <div class="kpi-delta up">↑ +£840 vs Apr</div>
+        <div class="kpi-sub">10% of rent collected</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Avg. Void Period</div>
+        <div class="kpi-value">16 days</div>
+        <div class="kpi-delta up">↑ 2 days faster vs Apr</div>
+        <div class="kpi-sub">London avg: 26 days</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Maintenance Open</div>
+        <div class="kpi-value">6</div>
+        <div class="kpi-delta up">↓ −3 vs Apr</div>
+        <div class="kpi-sub">2 routine · 4 cosmetic</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Tenant Satisfaction</div>
+        <div class="kpi-value green">4.8</div>
+        <div class="kpi-delta up">↑ +0.1 vs Apr</div>
+        <div class="kpi-sub">of 5.0 · 41 responses</div>
+      </div>
+    </div>
+
+    <!-- ROW 2: Occupancy + Revenue + Funnel -->
+    <div class="grid-3">
+
+      <div class="panel">
+        <div class="panel-header">
+          <div><div class="panel-title">Occupancy</div><div class="panel-sub">Properties let vs available</div></div>
+          <span class="panel-badge badge-green">97.1%</span>
+        </div>
+        <div class="donut-wrap">
+          <canvas id="occupancyChart"></canvas>
+          <div class="donut-center">
+            <div class="donut-n">136</div>
+            <div class="donut-l">Let</div>
+          </div>
+        </div>
+        <div style="display:flex;gap:20px;margin-top:14px;justify-content:center;">
+          <div style="display:flex;align-items:center;gap:6px;font-family:var(--mono);font-size:0.7rem;color:var(--mid);">
+            <div style="width:9px;height:9px;background:#1A3560;flex-shrink:0;"></div>Let (136)
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;font-family:var(--mono);font-size:0.7rem;color:var(--mid);">
+            <div style="width:9px;height:9px;background:var(--smoke);border:1px solid var(--border);flex-shrink:0;"></div>Void (4)
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <div><div class="panel-title">Revenue Breakdown</div><div class="panel-sub">May 2026 income</div></div>
+        </div>
+        <div class="rev-rows">
+          <div class="rev-row"><span class="rev-label">Total Rent Collected</span><span class="rev-value gold">£235,200</span></div>
+          <div class="rev-row"><span class="rev-label">Management Fees (10%)</span><span class="rev-value">£23,520</span></div>
+          <div class="rev-row"><span class="rev-label">Let-Only Fees</span><span class="rev-value">£1,400</span></div>
+          <div class="rev-row"><span class="rev-label">Admin / Check-In Fees</span><span class="rev-value">£560</span></div>
+          <div class="rev-row"><span class="rev-label">Maintenance Markups</span><span class="rev-value">£290</span></div>
+          <div class="rev-row" style="border-top:2px solid var(--border);margin-top:2px;">
+            <span class="rev-label" style="font-weight:700;color:var(--dark);">Total Skyline Revenue</span>
+            <span class="rev-value green">£25,770</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <div><div class="panel-title">Enquiry Funnel</div><div class="panel-sub">May 2026 · automated pipeline</div></div>
+        </div>
+        <div class="funnel">
+          <div class="funnel-row">
+            <span class="funnel-label">Enquiries in</span>
+            <div class="funnel-bar-wrap"><div class="funnel-bar" style="width:100%;"><span class="funnel-num">108</span></div></div>
+            <span class="funnel-pct">100%</span>
+          </div>
+          <div class="funnel-row">
+            <span class="funnel-label">Auto-responded</span>
+            <div class="funnel-bar-wrap"><div class="funnel-bar" style="width:99%;"><span class="funnel-num">107</span></div></div>
+            <span class="funnel-pct">99%</span>
+          </div>
+          <div class="funnel-row">
+            <span class="funnel-label">Viewings offered</span>
+            <div class="funnel-bar-wrap"><div class="funnel-bar" style="width:76%;"><span class="funnel-num">82</span></div></div>
+            <span class="funnel-pct">76%</span>
+          </div>
+          <div class="funnel-row">
+            <span class="funnel-label">Viewings confirmed</span>
+            <div class="funnel-bar-wrap"><div class="funnel-bar" style="width:58%;"><span class="funnel-num">63</span></div></div>
+            <span class="funnel-pct">58%</span>
+          </div>
+          <div class="funnel-row">
+            <span class="funnel-label">Applications</span>
+            <div class="funnel-bar-wrap"><div class="funnel-bar" style="width:30%;"><span class="funnel-num">32</span></div></div>
+            <span class="funnel-pct">30%</span>
+          </div>
+          <div class="funnel-row">
+            <span class="funnel-label">Tenancies agreed</span>
+            <div class="funnel-bar-wrap"><div class="funnel-bar gold" style="width:22%;"><span class="funnel-num">24</span></div></div>
+            <span class="funnel-pct">22%</span>
+          </div>
+        </div>
+        <div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--smoke);font-family:var(--mono);font-size:0.68rem;color:var(--mid);">
+          Avg. response time: <strong style="color:var(--dark);">3m 18s</strong> · Auto-handled: <strong style="color:var(--dark);">107 / 108</strong>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- ROW 3: Charts -->
+    <div class="grid-2">
+
+      <div class="panel">
+        <div class="panel-header">
+          <div><div class="panel-title">Daily Enquiries vs Tenancies</div><div class="panel-sub">May 2026 — 31-day view</div></div>
+          <span class="panel-badge badge-gold">May 2026</span>
+        </div>
+        <div class="chart-wrap chart-wrap-lg">
+          <canvas id="enquiryChart"></canvas>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <div><div class="panel-title">Maintenance Volume</div><div class="panel-sub">Tickets by week & urgency category</div></div>
+          <span class="panel-badge badge-amber">6 Open</span>
+        </div>
+        <div class="chart-wrap chart-wrap-lg">
+          <canvas id="maintChart"></canvas>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- ROW 4: Maintenance log + Void tracker -->
+    <div class="grid-2">
+
+      <div class="panel">
+        <div class="panel-header">
+          <div><div class="panel-title">Maintenance Log</div><div class="panel-sub">Active & recently resolved — May 2026</div></div>
+        </div>
+        <table class="maint-table">
+          <thead>
+            <tr>
+              <th>Property</th>
+              <th>Issue</th>
+              <th>Urgency</th>
+              <th>Days</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Harbour Quay E14 · Flat 12</td>
+              <td style="font-size:0.76rem;color:var(--mid);">Boiler service due</td>
+              <td><span class="urgency-dot urgency-routine"></span>Routine</td>
+              <td class="mono">2</td>
+              <td><span class="panel-badge badge-amber">In Progress</span></td>
+            </tr>
+            <tr>
+              <td>Wapping High St E1W · 4B</td>
+              <td style="font-size:0.76rem;color:var(--mid);">Bathroom tile regrout</td>
+              <td><span class="urgency-dot urgency-cosmetic"></span>Cosmetic</td>
+              <td class="mono">4</td>
+              <td><span class="panel-badge badge-amber">Scheduled</span></td>
+            </tr>
+            <tr>
+              <td>Olympic Village E15 · 7A</td>
+              <td style="font-size:0.76rem;color:var(--mid);">Window seal failing</td>
+              <td><span class="urgency-dot urgency-routine"></span>Routine</td>
+              <td class="mono">3</td>
+              <td><span class="panel-badge badge-amber">In Progress</span></td>
+            </tr>
+            <tr>
+              <td>Canary Riverside E14 · 2F</td>
+              <td style="font-size:0.76rem;color:var(--mid);">Scuffed hallway walls</td>
+              <td><span class="urgency-dot urgency-cosmetic"></span>Cosmetic</td>
+              <td class="mono">7</td>
+              <td><span class="panel-badge badge-amber">Scheduled</span></td>
+            </tr>
+            <tr>
+              <td>Millharbour E14 · 15D</td>
+              <td style="font-size:0.76rem;color:var(--mid);">Kitchen tap dripping</td>
+              <td><span class="urgency-dot urgency-cosmetic"></span>Cosmetic</td>
+              <td class="mono">9</td>
+              <td><span class="panel-badge badge-amber">Scheduled</span></td>
+            </tr>
+            <tr>
+              <td>Limehouse Basin E14 · 9C</td>
+              <td style="font-size:0.76rem;color:var(--mid);">Intercom fault</td>
+              <td><span class="urgency-dot urgency-cosmetic"></span>Cosmetic</td>
+              <td class="mono">5</td>
+              <td><span class="panel-badge" style="background:var(--navy-3);color:var(--white);font-family:var(--mono);font-size:0.65px;">New</span></td>
+            </tr>
+            <tr style="opacity:0.45;">
+              <td>Canary Wharf E14 · 18B</td>
+              <td style="font-size:0.76rem;color:var(--mid);">Gas leak (emergency)</td>
+              <td><span class="urgency-dot urgency-emergency"></span>Emergency</td>
+              <td class="mono">—</td>
+              <td><span class="panel-badge badge-green">Resolved · 3h</span></td>
+            </tr>
+            <tr style="opacity:0.45;">
+              <td>Stratford High St E15 · 3A</td>
+              <td style="font-size:0.76rem;color:var(--mid);">Heating controls</td>
+              <td><span class="urgency-dot urgency-routine"></span>Routine</td>
+              <td class="mono">—</td>
+              <td><span class="panel-badge badge-green">Resolved · 1d</span></td>
+            </tr>
+          </tbody>
+        </table>
+        <div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--smoke);display:flex;gap:20px;font-family:var(--mono);font-size:0.68rem;color:var(--mid);">
+          <span>Avg. resolution: <strong style="color:var(--dark);">2.9 days</strong></span>
+          <span>Emergency SLA: <strong style="color:var(--green);">100%</strong></span>
+          <span>Resolved this month: <strong style="color:var(--dark);">24</strong></span>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <div><div class="panel-title">Void Property Tracker</div><div class="panel-sub">Current voids + let this month</div></div>
+          <span class="panel-badge badge-amber">4 Void</span>
+        </div>
+
+        <div style="font-family:var(--body);font-size:0.62rem;font-weight:600;letter-spacing:0.12em;text-transform:uppercase;color:var(--mid);margin-bottom:8px;">Currently Void</div>
+        <div class="void-list">
+          <div class="void-item">
+            <span class="void-addr">Harbour Quay E14 · Flat 8</span>
+            <div class="void-bar-wrap"><div class="void-bar" style="width:19%;"></div></div>
+            <span class="void-days">3d</span>
+          </div>
+          <div class="void-item">
+            <span class="void-addr">Canary Riverside E14 · 11A</span>
+            <div class="void-bar-wrap"><div class="void-bar" style="width:44%;"></div></div>
+            <span class="void-days">7d</span>
+          </div>
+          <div class="void-item">
+            <span class="void-addr">Wapping Pierhead E1W</span>
+            <div class="void-bar-wrap"><div class="void-bar over" style="width:69%;"></div></div>
+            <span class="void-days" style="color:var(--amber);">11d</span>
+          </div>
+          <div class="void-item">
+            <span class="void-addr">Isle of Dogs E14 · 22C</span>
+            <div class="void-bar-wrap"><div class="void-bar warn" style="width:100%;"></div></div>
+            <span class="void-days" style="color:var(--red);">19d</span>
+          </div>
+        </div>
+
+        <div style="font-family:var(--body);font-size:0.62rem;font-weight:600;letter-spacing:0.12em;text-transform:uppercase;color:var(--mid);margin:16px 0 8px;">Let This Month</div>
+        <div class="void-list">
+          <div class="void-item">
+            <span class="void-addr">Olympic Village E15 · 4D</span>
+            <div class="void-bar-wrap"><div class="void-bar" style="width:31%;background:var(--green);"></div></div>
+            <span class="void-days" style="color:var(--green);">5d</span>
+          </div>
+          <div class="void-item">
+            <span class="void-addr">Millharbour E14 · 3B</span>
+            <div class="void-bar-wrap"><div class="void-bar" style="width:56%;background:var(--green);"></div></div>
+            <span class="void-days" style="color:var(--green);">9d</span>
+          </div>
+          <div class="void-item">
+            <span class="void-addr">Limehouse Basin E14 · 2A</span>
+            <div class="void-bar-wrap"><div class="void-bar" style="width:75%;background:var(--amber);"></div></div>
+            <span class="void-days" style="color:var(--amber);">12d</span>
+          </div>
+          <div class="void-item">
+            <span class="void-addr">Canary Wharf E14 · 5F</span>
+            <div class="void-bar-wrap"><div class="void-bar" style="width:88%;background:var(--amber);"></div></div>
+            <span class="void-days" style="color:var(--amber);">14d</span>
+          </div>
+          <div class="void-item">
+            <span class="void-addr">Stratford High St E15 · 8A</span>
+            <div class="void-bar-wrap"><div class="void-bar warn" style="width:100%;background:var(--red);"></div></div>
+            <span class="void-days" style="color:var(--red);">20d</span>
+          </div>
+        </div>
+        <div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--smoke);font-family:var(--mono);font-size:0.68rem;color:var(--mid);">
+          Avg. void this month: <strong style="color:var(--dark);">16 days</strong> · London avg: <strong style="color:var(--mid);">26 days</strong>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- ROW 5: Pipeline + Satisfaction -->
+    <div class="grid-31">
+
+      <div class="panel">
+        <div class="panel-header">
+          <div><div class="panel-title">Tenant Pipeline</div><div class="panel-sub">Active prospects by stage — automated tracking</div></div>
+          <span class="panel-badge badge-gold">46 Active</span>
+        </div>
+        <div class="pipeline-grid">
+          <div class="pipeline-col">
+            <div class="pipeline-col-header">New Enquiry <span class="pipeline-col-count">16</span></div>
+            <div class="pipeline-card new"><div class="pipeline-card-addr">Harbour Quay E14</div><div class="pipeline-card-meta">2 bed · £2,600/m · Today</div></div>
+            <div class="pipeline-card new"><div class="pipeline-card-addr">Canary Riverside E14</div><div class="pipeline-card-meta">1 bed · £2,050/m · Today</div></div>
+            <div class="pipeline-card new"><div class="pipeline-card-addr">Wapping E1W</div><div class="pipeline-card-meta">2 bed · £2,300/m · Yest.</div></div>
+            <div class="pipeline-card new"><div class="pipeline-card-addr">Olympic Village E15</div><div class="pipeline-card-meta">Studio · £1,550/m · 2d ago</div></div>
+            <div class="pipeline-more">+12 more</div>
+          </div>
+          <div class="pipeline-col">
+            <div class="pipeline-col-header">Viewing Booked <span class="pipeline-col-count">18</span></div>
+            <div class="pipeline-card viewing"><div class="pipeline-card-addr">Isle of Dogs E14</div><div class="pipeline-card-meta">Jun 2 · 10:00</div></div>
+            <div class="pipeline-card viewing"><div class="pipeline-card-addr">Millharbour E14</div><div class="pipeline-card-meta">Jun 2 · 14:30</div></div>
+            <div class="pipeline-card viewing"><div class="pipeline-card-addr">Stratford E15</div><div class="pipeline-card-meta">Jun 3 · 11:00</div></div>
+            <div class="pipeline-card viewing"><div class="pipeline-card-addr">Wapping Pierhead</div><div class="pipeline-card-meta">Jun 4 · 09:30</div></div>
+            <div class="pipeline-more">+14 more</div>
+          </div>
+          <div class="pipeline-col">
+            <div class="pipeline-col-header">Referencing <span class="pipeline-col-count">8</span></div>
+            <div class="pipeline-card referencing"><div class="pipeline-card-addr">Harbour Quay Flat 8</div><div class="pipeline-card-meta">Day 3 of 5</div></div>
+            <div class="pipeline-card referencing"><div class="pipeline-card-addr">Canary Riverside 11A</div><div class="pipeline-card-meta">Day 2 of 5</div></div>
+            <div class="pipeline-card referencing"><div class="pipeline-card-addr">Wapping Pierhead</div><div class="pipeline-card-meta">Day 4 of 5</div></div>
+            <div class="pipeline-card referencing"><div class="pipeline-card-addr">Isle of Dogs 22C</div><div class="pipeline-card-meta">Day 1 of 5</div></div>
+            <div class="pipeline-more">+4 more</div>
+          </div>
+          <div class="pipeline-col">
+            <div class="pipeline-col-header">Tenancy Agreed <span class="pipeline-col-count">4</span></div>
+            <div class="pipeline-card agreed"><div class="pipeline-card-addr">Olympic Village 7A</div><div class="pipeline-card-meta">Move in 1 Jun</div></div>
+            <div class="pipeline-card agreed"><div class="pipeline-card-addr">Isle of Dogs 22C</div><div class="pipeline-card-meta">Move in 1 Jun</div></div>
+            <div class="pipeline-card agreed"><div class="pipeline-card-addr">Limehouse Basin 9C</div><div class="pipeline-card-meta">Move in 15 Jun</div></div>
+            <div class="pipeline-card agreed"><div class="pipeline-card-addr">Stratford High St 3A</div><div class="pipeline-card-meta">Move in 15 Jun</div></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <div><div class="panel-title">Tenant Satisfaction</div><div class="panel-sub">Post-resolution surveys · May 2026</div></div>
+        </div>
+        <div class="sat-score">
+          <div class="sat-n">4.8<span class="sat-max">/5</span></div>
+          <div class="sat-stars">★★★★★</div>
+          <div class="sat-label">41 responses</div>
+        </div>
+        <div class="sat-breakdown">
+          <div class="sat-row">
+            <span class="sat-star-label">5 ★</span>
+            <div class="sat-bar-wrap"><div class="sat-bar" style="width:76%;"></div></div>
+            <span class="sat-count">31</span>
+          </div>
+          <div class="sat-row">
+            <span class="sat-star-label">4 ★</span>
+            <div class="sat-bar-wrap"><div class="sat-bar" style="width:17%;background:var(--border);"></div></div>
+            <span class="sat-count">7</span>
+          </div>
+          <div class="sat-row">
+            <span class="sat-star-label">3 ★</span>
+            <div class="sat-bar-wrap"><div class="sat-bar" style="width:7%;background:var(--border);"></div></div>
+            <span class="sat-count">3</span>
+          </div>
+          <div class="sat-row">
+            <span class="sat-star-label">2 ★</span>
+            <div class="sat-bar-wrap"><div class="sat-bar" style="width:0%;background:var(--border);"></div></div>
+            <span class="sat-count">0</span>
+          </div>
+          <div class="sat-row">
+            <span class="sat-star-label">1 ★</span>
+            <div class="sat-bar-wrap"><div class="sat-bar" style="width:0%;background:var(--border);"></div></div>
+            <span class="sat-count">0</span>
+          </div>
+        </div>
+        <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--smoke);">
+          <div style="font-family:var(--body);font-size:0.62rem;font-weight:600;letter-spacing:0.12em;text-transform:uppercase;color:var(--mid);margin-bottom:8px;">Recent Comments</div>
+          <div style="font-family:var(--body);font-size:0.75rem;color:var(--mid);font-style:italic;line-height:1.6;">"Responded within minutes, sorted the same day. Couldn't ask for more."</div>
+          <div style="font-family:var(--body);font-size:0.75rem;color:var(--mid);font-style:italic;line-height:1.6;margin-top:8px;">"Best letting agent I've dealt with in London. Actually keeps you informed."</div>
+        </div>
+      </div>
+
+    </div>
+
+    <div class="dash-footer">
+      Generated by Contour Digital for Skyline Property Management · May 2026 · Data refreshes automatically via connected pipeline
+    </div>
+
+  </div>
+
+  <script>
+    Chart.defaults.font.family = "'Instrument Sans', system-ui, sans-serif";
+    Chart.defaults.color = '#6B7280';
+
+    const NAVY3  = '#1A3560';
+    const GOLD   = '#C9A84C';
+    const GREEN  = '#16A34A';
+    const AMBER  = '#D97706';
+    const RED    = '#DC2626';
+    const SMOKE  = '#EEF0F6';
+    const BORDER = '#DDE1EC';
+
+    // OCCUPANCY DONUT
+    new Chart(document.getElementById('occupancyChart'), {
+      type: 'doughnut',
+      data: {
+        datasets: [{
+          data: [136, 4],
+          backgroundColor: [NAVY3, SMOKE],
+          borderColor: ['#FFFFFF','#FFFFFF'],
+          borderWidth: 3,
+          hoverOffset: 4
+        }]
+      },
+      options: {
+        cutout: '74%',
+        plugins: { legend: { display: false }, tooltip: {
+          callbacks: { label: c => c.dataIndex === 0 ? ` ${c.raw} properties let` : ` ${c.raw} void` }
+        }},
+        responsive: true,
+        maintainAspectRatio: false,
+      }
+    });
+
+    // ENQUIRY LINE — daily May 2026 data (31 days)
+    const days = Array.from({length:31},(_,i)=>i+1);
+    const enquiries = [4,6,5,8,4,0,0,7,6,5,9,4,7,5,0,0,5,4,6,5,4,3,0,0,4,5,6,4,3,2,2];
+    const tenancies = [0,0,0,0,0,0,0,1,1,0,1,2,1,0,0,0,2,1,1,2,1,1,0,0,1,1,2,1,1,0,1];
+
+    new Chart(document.getElementById('enquiryChart'), {
+      type: 'line',
+      data: {
+        labels: days.map(d => `${d} May`),
+        datasets: [
+          {
+            label: 'Enquiries',
+            data: enquiries,
+            borderColor: NAVY3,
+            backgroundColor: 'rgba(26,53,96,0.07)',
+            borderWidth: 2,
+            pointRadius: 2.5,
+            pointBackgroundColor: NAVY3,
+            tension: 0.4,
+            fill: true,
+          },
+          {
+            label: 'Tenancies Agreed',
+            data: tenancies,
+            borderColor: GOLD,
+            backgroundColor: 'rgba(201,168,76,0.08)',
+            borderWidth: 2,
+            pointRadius: 3.5,
+            pointBackgroundColor: GOLD,
+            tension: 0.3,
+            fill: false,
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: true,
+        plugins: {
+          legend: { position: 'bottom', labels: { boxWidth: 9, padding: 14, font: { size: 11 } } },
+          tooltip: { mode: 'index', intersect: false }
+        },
+        scales: {
+          x: { grid: { color: SMOKE }, ticks: { maxTicksLimit: 9, font: { size: 10 } } },
+          y: { grid: { color: SMOKE }, beginAtZero: true, ticks: { stepSize: 2, font: { size: 10 } } }
+        }
+      }
+    });
+
+    // MAINTENANCE STACKED BAR — by week
+    new Chart(document.getElementById('maintChart'), {
+      type: 'bar',
+      data: {
+        labels: ['Week 1', 'Week 2', 'Week 3', 'Week 4'],
+        datasets: [
+          { label: 'Emergency', data: [1,0,0,0], backgroundColor: RED },
+          { label: 'Routine',   data: [2,3,4,2], backgroundColor: AMBER },
+          { label: 'Cosmetic',  data: [3,4,3,5], backgroundColor: BORDER }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: true,
+        plugins: {
+          legend: { position: 'bottom', labels: { boxWidth: 9, padding: 14, font: { size: 11 } } }
+        },
+        scales: {
+          x: { stacked: true, grid: { display: false } },
+          y: { stacked: true, grid: { color: SMOKE }, ticks: { stepSize: 2, font: { size: 10 } } }
+        }
+      }
+    });
+  </script>
+</body>
+</html>
